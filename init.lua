@@ -52,6 +52,10 @@
 --                         설치 여부 확인: :checkhealth nvim-treesitter
 --   에러 메시지 다시 보기 : :messages        LSP 서버 로그 : :LspLog
 --   플러그인만 다시 받기  : :Lazy sync
+--   Mason 상태 확인       : :Mason (i 설치 / X 삭제 / u 업데이트)   :checkhealth mason
+--   Mason 주소 변경 후 꼬임 : (williamboman → mason-org 이전 설정에서 올라온 경우)
+--                         rm -rf ~/.local/share/nvim/lazy/mason* 후 nvim 재시작 → :Lazy sync
+--   LSP 서버가 안 붙을 때 : :checkhealth vim.lsp   :LspInfo 대신 :lsp (0.12) 로 상태 확인
 --   중간에 꼬였을 때 (강제 리셋, 위 1번 + lock 파일):
 --      rm -f ~/.config/nvim/lazy-lock.json && rm -rf ~/.local/share/nvim ~/.local/state/nvim ~/.cache/nvim
 -- ============================================================================
@@ -306,58 +310,55 @@ end
 require("lazy").setup({
 
   -- 테마
-   {
-  "everviolet/nvim",
-  name = "evergarden",
-  priority = 1000, -- 다른 플러그인보다 먼저 로드되도록 설정
-  opts = {
-    theme = {
-      variant = "winter", -- 'winter' | 'fall' | 'spring' | 'summer' 중 선택
-      accent = "green",
-    },
-    editor = {
-      transparent_background = false, -- 투명 배경 사용 시 true
-      sign = { color = "none" },
-      float = {
-        color = "mantle",
-        solid_border = false,
-      },
-      completion = {
-        color = "surface0",
-      },
-    },
-  },
-  config = function(_, opts)
-    require("evergarden").setup(opts)
-    vim.cmd("colorscheme evergarden")
-  end,
-},
-
-  -- Mason: LSP 서버 / 포매터 자동 설치 (:Mason 에서 i / X / u)
   {
-    "williamboman/mason.nvim",
+    "folke/tokyonight.nvim",
+    lazy = false,
+    priority = 1000,
+    config = function()
+      vim.cmd("colorscheme tokyonight-storm")
+    end,
+  },
+
+  -- --------------------------------------------------------------------------
+  -- Mason: LSP 서버 / 포매터 자동 설치 (:Mason 에서 i / X / u)
+  --
+  -- 저장소 주소: williamboman/* → mason-org/* 로 이전됨 (이전 주소는 리다이렉트로
+  -- 동작하지만 새 주소를 쓰는 것이 안전). mason.nvim 은 v2, mason-lspconfig 는 v2 계열.
+  -- 요구 사항: Neovim 0.11+, nvim-lspconfig v2
+  -- --------------------------------------------------------------------------
+  {
+    "mason-org/mason.nvim",
     lazy = false,
     priority = 900,
     opts = {},
   },
 
-  -- mason-lspconfig: ensure_installed 의 서버를 첫 실행 때 자동 설치
-  -- (아래 nvim-lspconfig 의 서버 이름과 일치해야 함)
+  -- mason-lspconfig (v2): ensure_installed 의 서버를 첫 실행 때 자동 설치
+  --   - v2 에서 `automatic_installation` 옵션은 제거됨 (넣어도 의미 없음)
+  --   - v2 의 `automatic_enable` 은 기본 true: Mason 으로 설치된 서버를 자동으로
+  --     vim.lsp.enable 해줌. 이 설정은 아래 nvim-lspconfig 에서 서버를 "명시적으로"
+  --     enable 하고(oxlint 처럼 일부러 제외하는 서버가 있으므로), :Mason 으로 우연히
+  --     깔린 서버가 마음대로 붙는 것을 막기 위해 false 로 둔다.
+  --     자동으로 붙게 하고 싶으면 true 로 바꾸면 된다.
+  --   - ensure_installed 의 서버 이름은 nvim-lspconfig 의 이름(ts_ls, rust_analyzer ...)
+  --   - nvim-lspconfig 가 먼저 로드돼 있어야 하므로 dependencies 에 포함
+  --     (nvim-lspconfig 쪽은 이 플러그인에 의존하지 않아 순환 의존이 없음)
   {
-    "williamboman/mason-lspconfig.nvim",
-    dependencies = { "williamboman/mason.nvim" },
+    "mason-org/mason-lspconfig.nvim",
+    dependencies = { "mason-org/mason.nvim", "neovim/nvim-lspconfig" },
     opts = {
       ensure_installed = { "ts_ls", "html", "cssls", "jsonls", "rust_analyzer", "biome", "gopls" },
-      automatic_installation = true,
+      automatic_enable = false,
     },
   },
 
   -- mason-tool-installer: LSP가 아닌 CLI 도구 자동 설치
   --   goimports : Go import 정리 + 포맷 (conform에서 사용, 설치에 go 필요)
   -- rustfmt 는 rustup 컴포넌트라 Mason 레지스트리에 없음 → rustup 으로 설치
+  -- (패키지 이름은 :Mason 에서 보이는 이름 / 새 도구는 이 목록에 이름만 추가)
   {
     "WhoIsSethDaniel/mason-tool-installer.nvim",
-    dependencies = { "williamboman/mason.nvim" },
+    dependencies = { "mason-org/mason.nvim" },
     opts = {
       ensure_installed = { "goimports" },
     },
@@ -555,8 +556,9 @@ require("lazy").setup({
   {
     "neovim/nvim-lspconfig",
     -- blink.cmp 가 먼저 로드돼야 capabilities 를 받을 수 있고,
-    -- mason-lspconfig 가 먼저 설치를 트리거해야 함
-    dependencies = { "saghen/blink.cmp", "williamboman/mason-lspconfig.nvim" },
+    -- mason 이 먼저 로드돼야 설치된 서버 실행파일이 PATH 에 잡힌다.
+    -- (mason-lspconfig 는 이 플러그인에 의존하는 쪽이라 여기서는 넣지 않음)
+    dependencies = { "saghen/blink.cmp", "mason-org/mason.nvim" },
     config = function()
       local servers = { "ts_ls", "html", "cssls", "jsonls" }
 
@@ -621,7 +623,7 @@ require("lazy").setup({
         },
       })
 
-      -- biome 은 mason-lspconfig ensure_installed 로 자동 설치됨
+      -- biome 은 mason-lspconfig ensure_installed 로 자동 설치됨 (활성화는 아래 vim.lsp.enable)
       vim.lsp.config("biome", { cmd = { "biome", "lsp-proxy" }, capabilities = capabilities })
 
       -- oxlint 는 진단 capability 를 끔 (biome 과 진단 중복 방지), :OxcLint 로 수동 실행
