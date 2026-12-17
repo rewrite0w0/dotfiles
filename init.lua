@@ -306,14 +306,32 @@ end
 require("lazy").setup({
 
   -- 테마
-  {
-    "folke/tokyonight.nvim",
-    lazy = false,
-    priority = 1000,
-    config = function()
-      vim.cmd("colorscheme tokyonight-storm")
-    end,
+   {
+  "everviolet/nvim",
+  name = "evergarden",
+  priority = 1000, -- 다른 플러그인보다 먼저 로드되도록 설정
+  opts = {
+    theme = {
+      variant = "winter", -- 'winter' | 'fall' | 'spring' | 'summer' 중 선택
+      accent = "green",
+    },
+    editor = {
+      transparent_background = false, -- 투명 배경 사용 시 true
+      sign = { color = "none" },
+      float = {
+        color = "mantle",
+        solid_border = false,
+      },
+      completion = {
+        color = "surface0",
+      },
+    },
   },
+  config = function(_, opts)
+    require("evergarden").setup(opts)
+    vim.cmd("colorscheme evergarden")
+  end,
+},
 
   -- Mason: LSP 서버 / 포매터 자동 설치 (:Mason 에서 i / X / u)
   {
