@@ -5,10 +5,50 @@
 -- 📂 저장 위치
 --   macOS / Linux(Debian) : ~/.config/nvim/init.lua
 --
--- 저장 후 nvim 재시작 → 필요 시 :Lazy sync
+-- ============================================================================
+-- 🧹 처음부터 새로 설치하는 순서 (기존 설정/플러그인/Mason 도구 전부 삭제)
+-- ============================================================================
+-- 0) Neovim 버전 확인 (0.11 이상 필요: vim.lsp.config, vim.diagnostic.jump,
+--    nvim-treesitter main 브랜치 사용)
+--      nvim --version | head -1
+--      macOS : brew install neovim   (또는 brew upgrade neovim)
+--      Debian: apt 버전이 낮으면 GitHub releases(neovim/neovim)의
+--              최신 tarball / AppImage 를 설치
 --
--- 강제 리셋
---   rm -f ~/.config/nvim/lazy-lock.json && rm -rf ~/.local/share/nvim ~/.cache/nvim
+-- 1) 기존 설정 백업 + 삭제
+--      mv ~/.config/nvim ~/.config/nvim.bak
+--      rm -rf ~/.local/share/nvim ~/.local/state/nvim ~/.cache/nvim ~/.config/nvim/lazy-lock.json
+--    - lazy-lock.json 은 ~/.config/nvim 안에 있어서 위 mv 로 같이 치워집니다.
+--      lock 파일에는 예전 플러그인 버전이 고정돼 있어, 남아 있으면 새로 설치해도
+--      옛 버전으로 복원되므로 새 설치 때는 반드시 없어야 합니다.
+--    - 폴더는 그대로 두고 init.lua 만 교체하는 경우에는 lock 파일만 따로 지우세요:
+--      rm -f ~/.config/nvim/lazy-lock.json
+--    (롤백: mv ~/.config/nvim.bak ~/.config/nvim)
+--
+-- 2) 사전 도구 설치 → 파일 맨 아래 "📦 사전 설치" 참고 (설치 후 새 터미널 열기)
+--      확인: git --version && node -v && go version && cargo --version
+--
+-- 3) 이 파일을 ~/.config/nvim/init.lua 로 저장
+--      mkdir -p ~/.config/nvim
+--
+-- 4) nvim 실행 → 아래가 자동으로 순서대로 진행됩니다 (몇 분 소요, 중간 경고는 정상)
+--      lazy.nvim clone → 플러그인 설치 → blink.cmp 빌드 → treesitter 파서 설치
+--      → Mason 이 LSP 서버 / goimports 설치
+--    끝날 때까지 기다린 뒤 nvim 을 한 번 종료하고 다시 켜세요.
+--
+-- 5) 설치 확인
+--      :Lazy                   플러그인 전부 설치됐는지 (에러 표시 없는지)
+--      :Mason                  ts_ls html cssls jsonls rust_analyzer biome gopls goimports
+--      :checkhealth vim.lsp    LSP 상태
+--    Go/Rust 파일을 열어 K(호버), gd(정의 이동), 저장 시 포맷이 되는지 확인
+--
+-- ⚠️ 문제 해결
+--   blink.cmp 빌드 실패 : :Lazy 에서 blink.cmp 에 커서를 두고 gb 로 재빌드.
+--                         계속 실패하면 아래 fuzzy.implementation 을 "lua" 로 변경
+--   에러 메시지 다시 보기 : :messages        LSP 서버 로그 : :LspLog
+--   플러그인만 다시 받기  : :Lazy sync
+--   중간에 꼬였을 때 (강제 리셋, 위 1번 + lock 파일):
+--      rm -f ~/.config/nvim/lazy-lock.json && rm -rf ~/.local/share/nvim ~/.local/state/nvim ~/.cache/nvim
 -- ============================================================================
 -- 0. 전체 활용법 (VS Code 습관 → Vim 습관)
 -- ============================================================================
@@ -130,6 +170,11 @@ end
 -- cargo/rustfmt : rustfmt는 rustup 컴포넌트라 Mason에 없음
 -- oxlint, tree-sitter CLI: Mason 레지스트리에 없음
 -- ============================================================================
+-- Neovim 0.11 미만이면 vim.lsp.config 등이 없어 설정이 깨지므로 먼저 경고
+if vim.fn.has("nvim-0.11") == 0 then
+  notify("Neovim 0.11 이상이 필요합니다. 현재 버전이 낮아 일부 기능이 동작하지 않습니다.", vim.log.levels.ERROR)
+end
+
 local required_tools = {
   { name = "git",         cmd = "git",         important = true },
   { name = "node",        cmd = "node",        important = true },
@@ -775,16 +820,20 @@ notify("✅ 설정 로드 완료 (oil + blink.cmp + Go/Rust LSP)", vim.log.level
 -- 전제 조건이라 미리 설치해야 합니다. (LSP 서버와 goimports는 Mason이 자동 설치)
 --
 --   macOS (Homebrew):
---     brew install git node go rustup
+--     brew install neovim git node go rustup tree-sitter-cli
 --     rustup-init                       # Rust 툴체인 설치
 --     rustup component add rustfmt clippy
 --
 --   Debian / Ubuntu:
---     sudo apt update && sudo apt install -y git nodejs npm golang-go curl build-essential
+--     sudo apt update && sudo apt install -y git nodejs npm golang-go curl build-essential xclip
 --     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 --     rustup component add rustfmt clippy
---     (apt의 nodejs / golang-go 는 버전이 낮을 수 있습니다. gopls가 요구하는
+--     (neovim 은 apt 버전이 0.11 미만이면 GitHub releases 의 최신 버전을 설치하세요.
+--      apt의 nodejs / golang-go 도 버전이 낮을 수 있습니다. gopls가 요구하는
 --      Go 버전보다 낮으면 https://go.dev/dl/ 에서 최신 Go를 설치하세요)
+--
+--   설치 후 새 터미널을 열어 PATH 를 반영하고 확인:
+--     nvim --version | head -1 && git --version && node -v && go version && cargo --version
 --
 --   Debian 클립보드 (택1, clipboard=unnamedplus 용):
 --     X11     : sudo apt install -y xclip
