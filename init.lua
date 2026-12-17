@@ -17,7 +17,7 @@
 --
 -- 1) 기존 설정 백업 + 삭제
 --      mv ~/.config/nvim ~/.config/nvim.bak
---      rm -rf ~/.local/share/nvim ~/.local/state/nvim ~/.cache/nvim ~/.config/nvim/lazy-lock.json
+--      rm -rf ~/.local/share/nvim ~/.local/state/nvim ~/.cache/nvim
 --    - lazy-lock.json 은 ~/.config/nvim 안에 있어서 위 mv 로 같이 치워집니다.
 --      lock 파일에는 예전 플러그인 버전이 고정돼 있어, 남아 있으면 새로 설치해도
 --      옛 버전으로 복원되므로 새 설치 때는 반드시 없어야 합니다.
@@ -44,7 +44,12 @@
 --
 -- ⚠️ 문제 해결
 --   blink.cmp 빌드 실패 : :Lazy 에서 blink.cmp 에 커서를 두고 gb 로 재빌드.
---                         계속 실패하면 아래 fuzzy.implementation 을 "lua" 로 변경
+--                         (cargo 가 PATH 에 있어야 함. 실패해도 fuzzy.implementation 이
+--                          "prefer_rust" 라 Lua 구현으로 자동 대체되어 동작은 함)
+--   No parser for language "vimdoc" (또는 다른 언어) 에러 :
+--                         tree-sitter CLI + C 컴파일러가 없어 파서가 설치 안 된 경우.
+--                         설치 후 nvim 에서 :TSInstall vimdoc vim query markdown 실행 → 재시작
+--                         설치 여부 확인: :checkhealth nvim-treesitter
 --   에러 메시지 다시 보기 : :messages        LSP 서버 로그 : :LspLog
 --   플러그인만 다시 받기  : :Lazy sync
 --   중간에 꼬였을 때 (강제 리셋, 위 1번 + lock 파일):
@@ -182,7 +187,7 @@ local required_tools = {
   { name = "go (gopls/goimports 설치에 필요)", cmd = "go",      important = false },
   { name = "rustfmt (rustup component add rustfmt)", cmd = "rustfmt", important = false },
   { name = "oxlint",      cmd = "oxlint",      important = false },
-  { name = "tree-sitter", cmd = "tree-sitter", important = false },
+  { name = "tree-sitter CLI (파서 컴파일에 필요: npm install -g tree-sitter-cli)", cmd = "tree-sitter", important = true },
 }
 
 -- Linux 전용: 시스템 클립보드 연동 도구 확인
@@ -374,6 +379,9 @@ require("lazy").setup({
         "rust", "toml",
         "go", "gomod", "gowork",
         "lua",
+        -- Neovim 자체가 쓰는 파서 (:help 태그 생성, 쿼리, 마크다운 등).
+        -- lazy.nvim 이 helptags 를 만들 때 vimdoc 파서가 없으면 에러가 남
+        "vim", "vimdoc", "query", "markdown", "markdown_inline", "c",
       }
       local ok, config = pcall(require, "nvim-treesitter.config")
       local already_installed = ok and config.get_installed() or {}
@@ -488,8 +496,9 @@ require("lazy").setup({
   -- blink.cmp: 자동완성 (nvim-cmp 계열 + LuaSnip 대체, 이것 하나만 사용)
   --   preset = "enter" : <CR> 로 확정 (VS Code와 비슷한 감각)
   --   스니펫 엔진은 내장 (friendly-snippets 로 기본 스니펫 제공)
-  --   fuzzy.implementation = "rust" : 빌드된 바이너리 사용.
-  --     바이너리를 못 받는 환경이면 "lua" 로 바꾸면 빌드 없이 동작
+  --   fuzzy.implementation = "prefer_rust" : Rust 라이브러리가 있으면 사용하고,
+  --     없으면(빌드 실패 등) Lua 구현으로 자동 대체. Rust 빌드에는 cargo 가 필요
+  --     (rustup 으로 설치, 새 터미널에서 nvim 실행). 재빌드: :Lazy → blink.cmp 에서 gb
   -- --------------------------------------------------------------------------
   {
     "saghen/blink.cmp",
@@ -516,7 +525,8 @@ require("lazy").setup({
 
       sources = { default = { "lsp", "path", "snippets", "buffer" } },
 
-      fuzzy = { implementation = "rust" },
+      -- "prefer_rust": Rust 라이브러리가 있으면 사용, 없으면 Lua 구현으로 자동 대체 (에러로 죽지 않음)
+      fuzzy = { implementation = "prefer_rust" },
     },
   },
 
@@ -839,8 +849,15 @@ notify("✅ 설정 로드 완료 (oil + blink.cmp + Go/Rust LSP)", vim.log.level
 --     X11     : sudo apt install -y xclip
 --     Wayland : sudo apt install -y wl-clipboard
 --
---   (선택) oxlint / tree-sitter CLI — Mason 레지스트리에 없음:
---     npm install -g oxlint tree-sitter-cli
+--   tree-sitter CLI (필수) — nvim-treesitter main 브랜치가 파서를 컴파일할 때 사용.
+--     없으면 파서가 설치되지 않아 "No parser for language ..." 에러가 납니다.
+--     (C 컴파일러도 필요: macOS 는 xcode-select --install, Debian 은 build-essential)
+--     macOS : brew install tree-sitter-cli   (위 brew 명령에 이미 포함)
+--     Debian: sudo npm install -g tree-sitter-cli
+--             (또는 cargo install --locked tree-sitter-cli)
+--
+--   (선택) oxlint — Mason 레지스트리에 없음:
+--     npm install -g oxlint
 --
 -- Go 사용 시 PATH 에 $(go env GOPATH)/bin 이 있어야 gopls/goimports 를 찾습니다.
 -- (Mason 은 자체 bin 경로를 nvim 의 PATH 에 추가하므로 보통 문제없음)
